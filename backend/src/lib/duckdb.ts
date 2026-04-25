@@ -114,6 +114,141 @@ export async function ensureDuckDbSchema(): Promise<void> {
                     stopped_at TIMESTAMP
                 )
             `);
+
+            await connection.run(`
+                CREATE TABLE IF NOT EXISTS jamcam_cameras (
+                    jamcam_id VARCHAR,
+                    common_name VARCHAR,
+                    lat DOUBLE,
+                    lon DOUBLE,
+                    available BOOLEAN,
+                    image_url VARCHAR,
+                    video_url VARCHAR,
+                    view VARCHAR,
+                    payload_modified_at TIMESTAMP,
+                    fetched_at TIMESTAMP,
+                    last_seen_at TIMESTAMP,
+                    source_json VARCHAR
+                )
+            `);
+
+            await connection.run(`
+                CREATE TABLE IF NOT EXISTS jamcam_telemetry (
+                    sampled_at TIMESTAMP,
+                    route_id VARCHAR,
+                    jamcam_id VARCHAR,
+                    telemetry_source VARCHAR,
+                    analyzer_version VARCHAR,
+                    average_motion_score DOUBLE,
+                    stopped_vehicle_ratio DOUBLE,
+                    queue_density DOUBLE,
+                    junction_blockage_probability DOUBLE,
+                    severity VARCHAR,
+                    confidence DOUBLE,
+                    delay_impact_min INTEGER,
+                    fallback_reason VARCHAR,
+                    input_modified_at TIMESTAMP,
+                    meta_json VARCHAR
+                )
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_jamcam_cameras_id
+                ON jamcam_cameras (jamcam_id)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_jamcam_cameras_last_seen_at
+                ON jamcam_cameras (last_seen_at)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_jamcam_telemetry_route_sampled
+                ON jamcam_telemetry (route_id, sampled_at)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_jamcam_telemetry_camera_sampled
+                ON jamcam_telemetry (jamcam_id, sampled_at)
+            `);
+
+            await connection.run(`
+                CREATE TABLE IF NOT EXISTS corridor_signals (
+                    prediction_id VARCHAR,
+                    route_id VARCHAR,
+                    corridor VARCHAR,
+                    distance_ahead_km DOUBLE,
+                    signal_type VARCHAR,
+                    severity VARCHAR,
+                    confidence DOUBLE,
+                    delay_impact_min INTEGER,
+                    source VARCHAR,
+                    description VARCHAR,
+                    updated_at TIMESTAMP,
+                    created_at TIMESTAMP,
+                    meta_json VARCHAR
+                )
+            `);
+
+            await connection.run(`
+                CREATE TABLE IF NOT EXISTS agent_memory_events (
+                    event_id VARCHAR,
+                    event_type VARCHAR,
+                    route_id VARCHAR,
+                    corridor VARCHAR,
+                    camera_id VARCHAR,
+                    signal_type VARCHAR,
+                    prediction_id VARCHAR,
+                    observed_signal VARCHAR,
+                    prediction VARCHAR,
+                    recommendation VARCHAR,
+                    outcome VARCHAR,
+                    worked BOOLEAN,
+                    occurred_at TIMESTAMP,
+                    evaluation_due_at TIMESTAMP,
+                    evaluated_at TIMESTAMP,
+                    lesson_id VARCHAR,
+                    provider VARCHAR,
+                    metadata_json VARCHAR
+                )
+            `);
+
+            await connection.run(`
+                CREATE TABLE IF NOT EXISTS agent_lessons (
+                    lesson_id VARCHAR,
+                    source_event_id VARCHAR,
+                    route_id VARCHAR,
+                    corridor VARCHAR,
+                    camera_id VARCHAR,
+                    signal_type VARCHAR,
+                    lesson VARCHAR,
+                    confidence DOUBLE,
+                    worked BOOLEAN,
+                    created_at TIMESTAMP,
+                    provider VARCHAR,
+                    metadata_json VARCHAR
+                )
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_corridor_signals_route_updated
+                ON corridor_signals (route_id, updated_at)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_memory_events_prediction
+                ON agent_memory_events (prediction_id, event_type)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_memory_events_route_time
+                ON agent_memory_events (route_id, occurred_at)
+            `);
+
+            await connection.run(`
+                CREATE INDEX IF NOT EXISTS idx_lessons_recall
+                ON agent_lessons (route_id, corridor, camera_id, signal_type, created_at)
+            `);
         });
     }
 

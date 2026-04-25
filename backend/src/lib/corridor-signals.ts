@@ -12,11 +12,18 @@ export type UpstreamCorridorSignal = {
         | "traffic_incident"
         | "road_closure"
         | "weather_risk"
+        | "camera_observed_congestion"
+        | "scripted_camera_signal"
         | "scripted_demo";
     severity: "low" | "medium" | "high" | "critical";
     confidence: number;
     delayImpactMin: number;
-    source: "tomtom_flow" | "tomtom_incident" | "open_meteo" | "scripted_demo";
+    source:
+        | "tomtom_flow"
+        | "tomtom_incident"
+        | "open_meteo"
+        | "tfl_jamcam_cv"
+        | "scripted_demo";
     description: string;
     updatedAt: string;
 };
@@ -318,6 +325,7 @@ export function buildCorridorSignals(
         traffic: TrafficConditions;
         incidents: TomTomIncident[];
         weather: LocationWeather;
+        additionalSignals?: UpstreamCorridorSignal[];
     },
 ): {
     routeId: string;
@@ -331,7 +339,12 @@ export function buildCorridorSignals(
     const flowSignals = buildFlowSignals(inputs.corridor, inputs.traffic);
     const incidentSignals = buildIncidentSignals(inputs.corridor, inputs.incidents);
     const weatherSignals = buildWeatherSignal(inputs.corridor, inputs.weather);
-    const signals = [...flowSignals, ...incidentSignals, ...weatherSignals].sort(compareSignals);
+    const signals = [
+        ...flowSignals,
+        ...incidentSignals,
+        ...weatherSignals,
+        ...(inputs.additionalSignals ?? []),
+    ].sort(compareSignals);
 
     const highestSeverity =
         signals.length === 0

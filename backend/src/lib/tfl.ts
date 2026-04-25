@@ -71,6 +71,24 @@ export type TflRouteSequence = {
     stopPointSequences?: TflStopPointSequence[];
 };
 
+export type TflAdditionalProperty = {
+    category?: string;
+    key?: string;
+    sourceSystemKey?: string;
+    value?: string;
+    modified?: string;
+};
+
+export type TflPlace = {
+    id?: string;
+    url?: string;
+    commonName?: string;
+    placeType?: string;
+    additionalProperties?: TflAdditionalProperty[];
+    lat?: number;
+    lon?: number;
+};
+
 export class TflApiError extends Error {
     statusCode: number;
     details?: string;
@@ -164,6 +182,12 @@ export const tflClient = {
     async getVehicleArrivals(vehicleId: string): Promise<TflPrediction[]> {
         return fetchJson<TflPrediction[]>(
             `/Vehicle/${encodeURIComponent(vehicleId)}/Arrivals`,
+        );
+    },
+
+    async getPlacesByType(placeType: string): Promise<TflPlace[]> {
+        return fetchJson<TflPlace[]>(
+            `/Place/Type/${encodeURIComponent(placeType)}`,
         );
     },
 };

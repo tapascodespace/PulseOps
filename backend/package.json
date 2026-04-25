@@ -13,8 +13,12 @@
     "import:qsi-current-quarter": "npm run build && node dist/import-qsi-current-quarter.js",
     "import:route-performance": "npm run build && node dist/import-route-performance.js",
     "normalize:route-performance": "npm run build && node dist/normalize-route-performance.js",
+    "jamcam:worker": "npm run build && node dist/jamcam-worker.js",
+    "outcome:evaluator": "npm run build && node dist/outcome-evaluator-worker.js",
+    "outcome:evaluator:once": "npm run build && node dist/outcome-evaluator-worker.js --once",
     "recorder:once": "npm run build && node dist/recorder-worker.js --once",
     "recorder:worker": "npm run build && node dist/recorder-worker.js",
+    "test": "npm run build && node --test dist/**/*.test.js",
     "prestart": "npm run build",
     "start": "node dist/server.js"
   },
@@ -25,6 +29,7 @@
   "dependencies": {
     "@duckdb/node-api": "^1.5.2-r.1",
     "@fastify/cors": "^11.2.0",
+    "@mubit-ai/sdk": "^0.7.0",
     "adm-zip": "^0.5.17",
     "dotenv": "^17.4.2",
     "fastify": "^5.8.5",
