@@ -1,45 +1,75 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { ScatterplotLayer, ArcLayer, ColumnLayer } from "@deck.gl/layers";
-import { TripsLayer } from "@deck.gl/geo-layers";
-import { HeatmapLayer } from "@deck.gl/aggregation-layers";
-import type { VehiclePosition } from "@/lib/api";
+import {
+  IconLayer,
+  PathLayer,
+  ScatterplotLayer,
+  TextLayer,
+} from "@deck.gl/layers";
+import {
+  fetchRouteSequence,
+  fetchRouteStops,
+  type DecisionResponse,
+  type RouteSequenceResponse,
+  type RouteStaticStopsResponse,
+  type VehiclePosition,
+} from "@/lib/api";
+import {
+  buildRoutePath,
+  buildRouteStops,
+  snapVehiclesToPath,
+  type RouteMapStop,
+  type SnappedVehicle,
+} from "@/lib/route-map";
 import { usePulseOpsStore } from "@/stores/pulseops-store";
 import { type RiskLevel } from "@/lib/colors";
-import {
-  ALL_STOPS,
-  BUS_TRIPS,
-  ROUTE_ARCS,
-  ALL_DELAY_HOTSPOTS,
-  FLYTHROUGH_WAYPOINTS,
-  TRIP_LOOP_LENGTH,
-  VIZ_MODE_ORDER,
-  type VisualizationMode,
-  type BusStop,
-  type BusTrip,
-  type RouteArc,
-  type DelayHotspot,
-} from "@/lib/map-data";
 import { HudOverlay } from "./HudOverlay";
-import { BusHologram } from "./BusHologram";
 
 const MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const DEFAULT_CENTER: [number, number] = [-0.087, 51.515];
 
-// Warm palette for map layers
-const WARM_RISK_MAP: Record<string, [number, number, number]> = {
-  green: [50, 164, 103],
-  amber: [212, 165, 116],
-  red: [231, 106, 110],
+const STOP_ICON = {
+  url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="29" y="24" width="6" height="30" rx="3" fill="#8B939E"/>
+      <circle cx="32" cy="20" r="14" fill="#CF2B2B" stroke="#F7F2E8" stroke-width="4"/>
+      <rect x="22" y="17" width="20" height="6" rx="3" fill="#F7F2E8"/>
+    </svg>
+  `)}`,
+  width: 64,
+  height: 64,
+  anchorY: 54,
 };
 
-const GOLD: [number, number, number] = [212, 165, 116];
-const GOLD_DIM: [number, number, number] = [160, 120, 80];
+const BUS_ICON = {
+  url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+      <rect x="18" y="20" width="60" height="42" rx="10" fill="#D4A574" stroke="#F7F2E8" stroke-width="4"/>
+      <rect x="24" y="26" width="48" height="16" rx="4" fill="#1D242C"/>
+      <rect x="24" y="45" width="20" height="12" rx="3" fill="#1D242C"/>
+      <rect x="48" y="45" width="24" height="12" rx="3" fill="#1D242C"/>
+      <circle cx="32" cy="66" r="8" fill="#1D242C" stroke="#F7F2E8" stroke-width="3"/>
+      <circle cx="64" cy="66" r="8" fill="#1D242C" stroke="#F7F2E8" stroke-width="3"/>
+    </svg>
+  `)}`,
+  width: 96,
+  height: 96,
+  anchorY: 52,
+};
 
-const MODE_CYCLE_INTERVAL = 10_000;
+const RISK_COLORS: Record<RiskLevel, [number, number, number, number]> = {
+  green: [50, 164, 103, 255],
+  amber: [236, 154, 60, 255],
+  red: [231, 106, 110, 255],
+};
+
+type RoutePathData = {
+  path: [number, number][];
+};
 
 function hasCoordinates(
   vehicle: { lat: number | null; lng: number | null } | null | undefined
@@ -53,40 +83,111 @@ function hasCoordinates(
   );
 }
 
+function getDecisionRiskLevel(decision: DecisionResponse | null): RiskLevel {
+  const risk = decision?.prediction.risk_level;
+  return risk === "green" || risk === "amber" || risk === "red" ? risk : "amber";
+}
+
+function toBounds(points: Array<[number, number]>) {
+  const bounds = new maplibregl.LngLatBounds();
+
+  for (const point of points) {
+    bounds.extend(point);
+  }
+
+  return bounds;
+}
+
 export function OperationsMap3D() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
-  const animFrameRef = useRef<number>(0);
-  const startTimeRef = useRef<number>(0);
+  const hasFittedRef = useRef(false);
 
   const decision = usePulseOpsStore((s) => s.decision);
   const routeVehicles = usePulseOpsStore((s) => s.routeVehicles);
-  const [mapReady, setMapReady] = useState(false);
-  const [currentMode, setCurrentMode] = useState<VisualizationMode>("network");
-  const [tripTime, setTripTime] = useState(0);
-  const [flythroughDone, setFlythroughDone] = useState(false);
-  const modeIndexRef = useRef(0);
+  const selectedRoute = usePulseOpsStore((s) => s.selectedRoute);
 
-  // Initialize map
+  const [mapReady, setMapReady] = useState(false);
+  const [routeSequence, setRouteSequence] = useState<RouteSequenceResponse | null>(
+    null
+  );
+  const [routeStaticStops, setRouteStaticStops] =
+    useState<RouteStaticStopsResponse | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+
+  const routeStops = useMemo(
+    () => buildRouteStops(routeSequence, routeStaticStops),
+    [routeSequence, routeStaticStops]
+  );
+  const routePath = useMemo(() => buildRoutePath(routeStops), [routeStops]);
+  const snappedVehicles = useMemo<SnappedVehicle[]>(() => {
+    if (routePath.length > 1) {
+      return snapVehiclesToPath(routeVehicles, routePath);
+    }
+
+    return routeVehicles.map((vehicle) => ({
+      ...vehicle,
+      snappedPosition: [vehicle.lon, vehicle.lat],
+      routeBearing: 0,
+    }));
+  }, [routeVehicles, routePath]);
+
+  const selectedVehicle = useMemo(() => {
+    return (
+      snappedVehicles.find(
+        (vehicle) => vehicle.vehicleId === decision?.vehicle.vehicle_id
+      ) ?? null
+    );
+  }, [decision?.vehicle.vehicle_id, snappedVehicles]);
+
+  const fallbackDecisionPosition = useMemo(() => {
+    if (!decision || !hasCoordinates(decision.vehicle)) {
+      return null;
+    }
+
+    const base: VehiclePosition = {
+      vehicleId: decision.vehicle.vehicle_id,
+      tripId: null,
+      routeId: decision.vehicle.route,
+      destination: null,
+      nextStopName: decision.vehicle.next_trip_start ?? null,
+      etaSeconds: null,
+      lat: decision.vehicle.lat,
+      lon: decision.vehicle.lng,
+      positionSource: "decision",
+      timestamp: null,
+    };
+
+    return routePath.length > 1
+      ? snapVehiclesToPath([base], routePath)[0]
+      : {
+          ...base,
+          snappedPosition: [base.lon, base.lat] as [number, number],
+          routeBearing: 0,
+        };
+  }, [decision, routePath]);
+
+  const riskLevel = getDecisionRiskLevel(decision);
+
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLE,
-      center: FLYTHROUGH_WAYPOINTS[0].center,
-      zoom: FLYTHROUGH_WAYPOINTS[0].zoom,
-      pitch: FLYTHROUGH_WAYPOINTS[0].pitch,
-      bearing: FLYTHROUGH_WAYPOINTS[0].bearing,
+      center: DEFAULT_CENTER,
+      zoom: 12.5,
+      pitch: 50,
+      bearing: -8,
       maxPitch: 70,
       pixelRatio: Math.min(window.devicePixelRatio, 2),
     });
 
     map.on("style.load", () => {
-      // 3D building extrusions — warm subtle tint
       const layers = map.getStyle().layers;
-      const labelLayer = layers?.find((l) => l.type === "symbol");
+      const labelLayer = layers?.find((layer) => layer.type === "symbol");
       const beforeId = labelLayer?.id;
 
       map.addLayer(
@@ -97,31 +198,38 @@ export function OperationsMap3D() {
           type: "fill-extrusion",
           minzoom: 13,
           paint: {
-            "fill-extrusion-color": "#1E1C18",
+            "fill-extrusion-color": "#171B20",
             "fill-extrusion-height": [
-              "interpolate", ["linear"], ["zoom"],
-              13, 0,
-              13.5, ["get", "render_height"],
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              13,
+              0,
+              13.5,
+              ["get", "render_height"],
             ],
             "fill-extrusion-base": [
-              "interpolate", ["linear"], ["zoom"],
-              13, 0,
-              13.5, ["get", "render_min_height"],
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              13,
+              0,
+              13.5,
+              ["get", "render_min_height"],
             ],
-            "fill-extrusion-opacity": 0.5,
+            "fill-extrusion-opacity": 0.58,
           },
         },
-        beforeId,
+        beforeId
       );
 
-      // Initialize deck.gl overlay
       const overlay = new MapboxOverlay({
         interleaved: false,
         layers: [],
       });
+
       map.addControl(overlay as unknown as maplibregl.IControl);
       overlayRef.current = overlay;
-
       setMapReady(true);
     });
 
@@ -134,316 +242,204 @@ export function OperationsMap3D() {
     };
   }, []);
 
-  // Camera flythrough on load
   useEffect(() => {
-    if (!mapReady || !mapRef.current || flythroughDone) return;
+    let cancelled = false;
 
-    const map = mapRef.current;
-    let waypointIdx = 1;
+    startTransition(() => {
+      setRouteLoading(true);
+      setRouteError(null);
+    });
 
-    function flyNext() {
-      if (waypointIdx >= FLYTHROUGH_WAYPOINTS.length) {
-        setFlythroughDone(true);
-        return;
-      }
-      const wp = FLYTHROUGH_WAYPOINTS[waypointIdx];
-      map.flyTo({
-        center: wp.center,
-        zoom: wp.zoom,
-        pitch: wp.pitch,
-        bearing: wp.bearing,
-        duration: wp.duration,
-        essential: true,
+    Promise.all([fetchRouteSequence(selectedRoute), fetchRouteStops(selectedRoute)])
+      .then(([sequence, stops]) => {
+        if (!cancelled) {
+          setRouteSequence(sequence);
+          setRouteStaticStops(stops);
+          hasFittedRef.current = false;
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setRouteSequence(null);
+          setRouteStaticStops(null);
+          setRouteError(
+            error instanceof Error
+              ? error.message
+              : "Failed to fetch route geometry"
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRouteLoading(false);
+        }
       });
-      map.once("moveend", () => {
-        waypointIdx++;
-        flyNext();
-      });
-    }
 
-    const timeout = setTimeout(flyNext, 500);
-    return () => clearTimeout(timeout);
-  }, [mapReady, flythroughDone]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRoute]);
 
-  // Trip animation loop
   useEffect(() => {
-    if (!mapReady) return;
-    startTimeRef.current = Date.now();
-
-    function animate() {
-      const elapsed = (Date.now() - startTimeRef.current) / 1000;
-      setTripTime(elapsed % TRIP_LOOP_LENGTH);
-      animFrameRef.current = requestAnimationFrame(animate);
+    if (!mapReady || !mapRef.current || hasFittedRef.current || routePath.length < 2) {
+      return;
     }
 
-    animFrameRef.current = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animFrameRef.current);
-  }, [mapReady]);
+    mapRef.current.fitBounds(toBounds(routePath), {
+      padding: { top: 120, right: 80, bottom: 120, left: 80 },
+      duration: 1400,
+      pitch: 48,
+      bearing: -8,
+      maxZoom: 14.8,
+    });
+    hasFittedRef.current = true;
+  }, [mapReady, routePath]);
 
-  // Mode cycling
-  useEffect(() => {
-    if (!flythroughDone) return;
+  const layers = useMemo(() => {
+    const builtLayers = [];
 
-    const interval = setInterval(() => {
-      modeIndexRef.current = (modeIndexRef.current + 1) % VIZ_MODE_ORDER.length;
-      setCurrentMode(VIZ_MODE_ORDER[modeIndexRef.current]);
-    }, MODE_CYCLE_INTERVAL);
-
-    return () => clearInterval(interval);
-  }, [flythroughDone]);
-
-  // Build deck.gl layers — warm palette
-  const buildLayers = useCallback(() => {
-    const isActive = (mode: VisualizationMode) =>
-      currentMode === mode || currentMode === "combined";
-    const opacity = (mode: VisualizationMode) =>
-      currentMode === "combined" ? 0.5 : currentMode === mode ? 1 : 0;
-
-    const layers = [];
-
-    // Glowing stop nodes — warm gold/amber
-    if (isActive("network") || isActive("routes")) {
-      layers.push(
-        new ScatterplotLayer<BusStop>({
-          id: "stop-glow",
-          data: ALL_STOPS,
-          getPosition: (d) => d.position,
-          getRadius: (d) => 80 + d.delayMin * 30,
-          getFillColor: (d) => [...WARM_RISK_MAP[d.risk], 40] as [number, number, number, number],
-          radiusMinPixels: 6,
-          radiusMaxPixels: 40,
-          opacity: opacity("network") * 0.6,
-          transitions: { opacity: 800 },
+    if (routePath.length > 1) {
+      builtLayers.push(
+        new PathLayer<RoutePathData>({
+          id: "route-path-outline",
+          data: [{ path: routePath }],
+          getPath: (item) => item.path,
+          getColor: [16, 21, 28, 240],
+          getWidth: 11,
+          widthUnits: "pixels",
+          rounded: true,
         }),
-        new ScatterplotLayer<BusStop>({
-          id: "stop-core",
-          data: ALL_STOPS,
-          getPosition: (d) => d.position,
-          getRadius: 40,
-          getFillColor: (d) => [...WARM_RISK_MAP[d.risk], 200] as [number, number, number, number],
-          radiusMinPixels: 3,
-          radiusMaxPixels: 12,
-          opacity: opacity("network"),
-          transitions: { opacity: 800 },
-        }),
-      );
-    }
-
-    // Route arc connections — warm gold gradient
-    if (isActive("network")) {
-      layers.push(
-        new ArcLayer<RouteArc>({
-          id: "route-arcs",
-          data: ROUTE_ARCS,
-          getSourcePosition: (d) => d.from,
-          getTargetPosition: (d) => d.to,
-          getSourceColor: (d) => {
-            const i = Math.min(d.intensity, 1);
-            return [
-              Math.round(GOLD_DIM[0] + (231 - GOLD_DIM[0]) * i),
-              Math.round(GOLD_DIM[1] + (106 - GOLD_DIM[1]) * i),
-              Math.round(GOLD_DIM[2] + (110 - GOLD_DIM[2]) * i),
-              120,
-            ] as [number, number, number, number];
-          },
-          getTargetColor: (d) => {
-            const i = Math.min(d.intensity, 1);
-            return [
-              Math.round(GOLD_DIM[0] + (231 - GOLD_DIM[0]) * i),
-              Math.round(GOLD_DIM[1] + (106 - GOLD_DIM[1]) * i),
-              Math.round(GOLD_DIM[2] + (110 - GOLD_DIM[2]) * i),
-              120,
-            ] as [number, number, number, number];
-          },
-          getWidth: 1.5,
-          getHeight: 0.3,
-          opacity: opacity("network"),
-          transitions: { opacity: 800 },
-        }),
-      );
-    }
-
-    // Animated trip paths — warm white/gold trails
-    if (isActive("routes")) {
-      layers.push(
-        new TripsLayer<BusTrip>({
-          id: "bus-trips",
-          data: BUS_TRIPS,
-          getPath: (d) => d.path,
-          getTimestamps: (d) => d.path.map((p) => p[2]),
-          getColor: (d) => d.color,
-          widthMinPixels: 2,
-          trailLength: 200,
-          currentTime: tripTime,
-          opacity: opacity("routes"),
-          transitions: { opacity: 800 },
-        }),
-      );
-    }
-
-    // Delay heatmap — warm amber/red tones
-    if (isActive("heatmap")) {
-      layers.push(
-        new HeatmapLayer<DelayHotspot>({
-          id: "delay-heatmap",
-          data: ALL_DELAY_HOTSPOTS,
-          getPosition: (d) => d.position,
-          getWeight: (d) => d.weight,
-          radiusPixels: 60,
-          intensity: 1.0,
-          threshold: 0.1,
-          colorRange: [
-            [160, 120, 80, 40],
-            [180, 140, 90, 80],
-            [212, 165, 116, 120],
-            [212, 165, 116, 160],
-            [231, 140, 100, 200],
-            [231, 106, 110, 240],
-          ],
-          opacity: opacity("heatmap") * 0.65,
-          transitions: { opacity: 800 },
-        }),
-      );
-    }
-
-    // 3D delay columns — warm palette
-    if (isActive("columns")) {
-      layers.push(
-        new ColumnLayer<BusStop>({
-          id: "delay-columns",
-          data: ALL_STOPS,
-          diskResolution: 12,
-          radius: 50,
-          extruded: true,
-          elevationScale: 80,
-          getPosition: (d) => d.position,
-          getElevation: (d) => d.delayMin * 100,
-          getFillColor: (d) => [...WARM_RISK_MAP[d.risk], 160] as [number, number, number, number],
-          opacity: opacity("columns"),
-          transitions: { opacity: 800, getElevation: 1000 },
-        }),
-      );
-    }
-
-    // Live route vehicles
-    if (routeVehicles.length > 0) {
-      layers.push(
-        new ScatterplotLayer<VehiclePosition>({
-          id: "route-vehicles-glow",
-          data: routeVehicles,
-          getPosition: (d) => [d.lon, d.lat],
-          getRadius: (d) =>
-            decision?.vehicle.vehicle_id === d.vehicleId ? 140 : 70,
-          getFillColor: (d) =>
-            decision?.vehicle.vehicle_id === d.vehicleId
-              ? [...GOLD, 42]
-              : [...GOLD_DIM, 28],
-          radiusMinPixels: 10,
-          radiusMaxPixels: 34,
-          opacity: 0.8,
-          pickable: true,
-        }),
-        new ScatterplotLayer<VehiclePosition>({
-          id: "route-vehicles",
-          data: routeVehicles,
-          getPosition: (d) => [d.lon, d.lat],
-          getRadius: (d) =>
-            decision?.vehicle.vehicle_id === d.vehicleId ? 44 : 22,
-          getFillColor: (d) =>
-            decision?.vehicle.vehicle_id === d.vehicleId
-              ? [...GOLD, 235]
-              : [196, 176, 142, 185],
-          radiusMinPixels: 4,
-          radiusMaxPixels: 12,
-          stroked: true,
-          getLineColor: [30, 28, 24, 220],
-          getLineWidth: 1.5,
-          lineWidthMinPixels: 1,
-          pickable: true,
+        new PathLayer<RoutePathData>({
+          id: "route-path-core",
+          data: [{ path: routePath }],
+          getPath: (item) => item.path,
+          getColor: [212, 165, 116, 230],
+          getWidth: 5,
+          widthUnits: "pixels",
+          rounded: true,
         })
       );
     }
 
-    // Primary decision vehicle fallback marker
-    if (decision && hasCoordinates(decision.vehicle)) {
-      const level = decision.prediction.risk_level as RiskLevel;
-      const color = WARM_RISK_MAP[level] || WARM_RISK_MAP.amber;
-      const primaryVehiclePresent = routeVehicles.some(
-        (vehicle) => vehicle.vehicleId === decision.vehicle.vehicle_id
+    if (routeStops.length > 0) {
+      builtLayers.push(
+        new IconLayer<RouteMapStop>({
+          id: "route-stops",
+          data: routeStops,
+          pickable: true,
+          getPosition: (stop) => stop.position,
+          getIcon: () => STOP_ICON,
+          getSize: 18,
+          sizeUnits: "pixels",
+          sizeMinPixels: 18,
+          sizeMaxPixels: 20,
+        }),
+        new TextLayer<RouteMapStop>({
+          id: "route-stop-labels",
+          data: routeStops,
+          getPosition: (stop) => stop.position,
+          getText: (stop) => stop.name,
+          getSize: 11,
+          getColor: [231, 235, 239, 220],
+          getBackgroundColor: [18, 22, 27, 150],
+          background: true,
+          getTextAnchor: "start",
+          getAlignmentBaseline: "center",
+          getPixelOffset: [14, 0],
+          fontFamily: "Geist Mono, monospace",
+          sizeUnits: "pixels",
+        })
       );
+    }
 
-      if (!primaryVehiclePresent) {
-        layers.push(
-          new ScatterplotLayer({
-            id: "primary-bus-glow",
-            data: [{ position: [decision.vehicle.lng, decision.vehicle.lat] }],
-            getPosition: (d) => d.position as [number, number],
-            getRadius: 180,
-            getFillColor: [...color, 50] as [number, number, number, number],
-            radiusMinPixels: 18,
-            radiusMaxPixels: 50,
-          }),
-          new ScatterplotLayer({
-            id: "primary-bus",
-            data: [{ position: [decision.vehicle.lng, decision.vehicle.lat] }],
-            getPosition: (d) => d.position as [number, number],
-            getRadius: 50,
-            getFillColor: [...GOLD, 230] as [number, number, number, number],
-            radiusMinPixels: 5,
-            radiusMaxPixels: 15,
-            stroked: true,
-            getLineColor: [30, 28, 24, 255],
-            getLineWidth: 2,
-            lineWidthMinPixels: 1,
+    if (selectedVehicle ?? fallbackDecisionPosition) {
+      const focus = selectedVehicle ?? fallbackDecisionPosition;
+
+      if (focus) {
+        builtLayers.push(
+          new ScatterplotLayer<SnappedVehicle>({
+            id: "selected-bus-highlight",
+            data: [focus],
+            getPosition: (vehicle) => vehicle.snappedPosition,
+            getRadius: 38,
+            radiusUnits: "pixels",
+            getFillColor: [...RISK_COLORS[riskLevel].slice(0, 3), 56] as [
+              number,
+              number,
+              number,
+              number
+            ],
           })
         );
       }
     }
 
-    return layers;
-  }, [currentMode, tripTime, decision, routeVehicles]);
+    if (snappedVehicles.length > 0) {
+      builtLayers.push(
+        new IconLayer<SnappedVehicle>({
+          id: "route-buses",
+          data: snappedVehicles,
+          pickable: true,
+          getPosition: (vehicle) => vehicle.snappedPosition,
+          getIcon: () => BUS_ICON,
+          getAngle: (vehicle) => vehicle.routeBearing,
+          getSize: (vehicle) =>
+            vehicle.vehicleId === decision?.vehicle.vehicle_id ? 30 : 24,
+          sizeUnits: "pixels",
+          sizeMinPixels: 22,
+          sizeMaxPixels: 30,
+        }),
+        new TextLayer<SnappedVehicle>({
+          id: "route-bus-labels",
+          data: snappedVehicles,
+          getPosition: (vehicle) => vehicle.snappedPosition,
+          getText: (vehicle) => vehicle.vehicleId,
+          getSize: 10,
+          getColor: [244, 247, 250, 235],
+          getBackgroundColor: [18, 22, 27, 160],
+          background: true,
+          getPixelOffset: [0, 18],
+          getTextAnchor: "middle",
+          fontFamily: "Geist Mono, monospace",
+          sizeUnits: "pixels",
+        })
+      );
+    }
 
-  // Update deck.gl layers
+    return builtLayers;
+  }, [
+    decision?.vehicle.vehicle_id,
+    fallbackDecisionPosition,
+    riskLevel,
+    routePath,
+    routeStops,
+    selectedVehicle,
+    snappedVehicles,
+  ]);
+
   useEffect(() => {
     if (!overlayRef.current) return;
-    overlayRef.current.setProps({ layers: buildLayers() });
-  }, [buildLayers]);
-
-  const handleModeChange = useCallback((mode: VisualizationMode) => {
-    const idx = VIZ_MODE_ORDER.indexOf(mode);
-    if (idx !== -1) {
-      modeIndexRef.current = idx;
-      setCurrentMode(mode);
-    }
-  }, []);
+    overlayRef.current.setProps({ layers });
+  }, [layers]);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0D0E10]">
-      {/* Map container — full bleed */}
-      <div ref={containerRef} className="w-full h-full" />
+    <div className="relative h-full w-full overflow-hidden bg-[#0E1116]">
+      <div ref={containerRef} className="h-full w-full" />
 
-      {/* HUD overlay */}
       <HudOverlay
-        currentMode={currentMode}
-        onModeChange={handleModeChange}
         decision={decision}
-        flythroughDone={flythroughDone}
+        selectedRoute={selectedRoute}
+        routeError={routeError}
+        routeLoading={routeLoading}
+        stopCount={routeStops.length}
+        vehicleCount={snappedVehicles.length}
       />
 
-      {/* 3D Bus hologram */}
-      {flythroughDone && (
-        <div className="absolute bottom-6 left-6 z-20 w-[180px] h-[180px]">
-          <BusHologram
-            riskLevel={decision?.prediction.risk_level as RiskLevel | undefined}
-          />
-        </div>
-      )}
-
-      {/* Vignette — warm tinted edges */}
       <div
         className="pointer-events-none absolute inset-0 z-10"
         style={{
-          background: "radial-gradient(ellipse at center, transparent 40%, rgba(13,14,16,0.7) 100%)",
+          background:
+            "radial-gradient(circle at top, rgba(212,165,116,0.05), transparent 42%), radial-gradient(circle at bottom, rgba(14,17,22,0), rgba(14,17,22,0.72) 100%)",
         }}
       />
     </div>

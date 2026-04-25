@@ -44,7 +44,7 @@ export const usePulseOpsStore = create<PulseOpsState>((set) => ({
   setRouteVehiclesLoading: (loading) => set({ routeVehiclesLoading: loading }),
   routeVehiclesError: null,
   setRouteVehiclesError: (error) => set({ routeVehiclesError: error }),
-  selectedRoute: "25",
+  selectedRoute: "55",
   setSelectedRoute: (r) => set({ selectedRoute: r }),
   chatMessages: [],
   addChatMessage: (msg) =>

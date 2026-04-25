@@ -19,6 +19,18 @@ export async function fetchVehicles(routeId: string) {
   );
 }
 
+export async function fetchRouteSequence(routeId: string) {
+  return fetchJSON<RouteSequenceResponse>(
+    `${BACKEND_BASE}/api/routes/${encodeURIComponent(routeId)}/sequence`
+  );
+}
+
+export async function fetchRouteStops(routeId: string) {
+  return fetchJSON<RouteStaticStopsResponse>(
+    `${BACKEND_BASE}/api/static/route/${encodeURIComponent(routeId)}/stops`
+  );
+}
+
 export async function fetchWeather() {
   return fetchJSON<WeatherResponse>(`${BACKEND_BASE}/api/weather/london`);
 }
@@ -158,6 +170,42 @@ export type VehiclePosition = {
   lon: number;
   positionSource: string | null;
   timestamp: string | null;
+};
+
+export type RouteSequenceResponse = {
+  routeId: string | null;
+  routeName: string | null;
+  direction: string | null;
+  branches: Array<{
+    branchId: string | null;
+    serviceType: string | null;
+    direction: string | null;
+    stopPoints: Array<{
+      id: string | null;
+      name: string | null;
+      lat: number | null;
+      lon: number | null;
+      indicator: string | null;
+      towards: string | null;
+      zone: string | null;
+    }>;
+  }>;
+};
+
+export type RouteStaticStopsResponse = {
+  routeId: string;
+  count: number;
+  stops: Array<{
+    routeLabel: string | null;
+    tripId: string | null;
+    stopSequence: string | null;
+    stopId: string | null;
+    stopName: string | null;
+    stopLat: string | null;
+    stopLon: string | null;
+    arrivalTime: string | null;
+    departureTime: string | null;
+  }>;
 };
 
 export type WeatherResponse = {
