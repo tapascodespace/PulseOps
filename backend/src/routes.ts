@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FastifyInstance, FastifyReply } from "fastify";
 import { config } from "./config";
 import { fetchWithCache, MemoryCache } from "./lib/cache";
-import { requestAiDecision } from "./lib/ai-service";
+import { buildFallbackAiDecision, requestAiDecision } from "./lib/ai-service";
 import {
     buildCorridorSignals,
     deriveRouteCorridor,
@@ -12,6 +12,7 @@ import { delayDatabase } from "./lib/db";
 import { duckDbExecute, duckDbQuery, coerceNumber } from "./lib/duckdb";
 import { getGtfsRouteStops } from "./lib/gtfs";
 import { ExternalApiError } from "./lib/http";
+import { getRouteGeometry, RouteGeometryError } from "./lib/route-geometry";
 import {
     compareJamCamTelemetry,
     getJamCamCatalog,
@@ -51,6 +52,10 @@ const trafficCache = new MemoryCache<TrafficConditions>();
 const weatherCache = new MemoryCache<LocationWeather>();
 const incidentsCache = new MemoryCache<TomTomIncident[]>();
 
+type NormalizedVehicle = ReturnType<typeof normalizeVehicles>[number];
+const vehicleBulkCache = new MemoryCache<NormalizedVehicle[]>();
+const VEHICLE_BULK_CACHE_TTL_MS = 30_000;
+
 type RouteListQuery = {
     mode?: string;
     query?: string;
@@ -80,6 +85,11 @@ type RouteArrivalsQuery = {
 };
 
 type RouteSequenceQuery = {
+    direction?: RouteDirection;
+    serviceType?: ServiceType;
+};
+
+type RouteGeometryQuery = {
     direction?: RouteDirection;
     serviceType?: ServiceType;
 };
@@ -953,6 +963,15 @@ async function buildMemoryContext(
 }
 
 function sendUpstreamError(error: unknown, reply: FastifyReply) {
+    if (error instanceof RouteGeometryError) {
+        reply.code(error.statusCode).send({
+            error: error.message,
+            code: error.code,
+            details: error.details,
+        });
+        return;
+    }
+
     if (error instanceof TflApiError || error instanceof ExternalApiError) {
         reply.code(error.statusCode).send({
             error: error.message,
@@ -1082,6 +1101,25 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
     app.get<{
         Params: RouteParams;
+        Querystring: RouteGeometryQuery;
+    }>("/api/routes/:routeId/geometry", async (request, reply) => {
+        try {
+            const routeId = assertId(request.params.routeId, "routeId");
+            const direction = parseDirection(request.query.direction);
+            const serviceType = parseServiceType(request.query.serviceType);
+
+            return await getRouteGeometry({
+                routeId,
+                direction: direction === "all" ? undefined : direction,
+                serviceType,
+            });
+        } catch (error) {
+            sendUpstreamError(error, reply);
+        }
+    });
+
+    app.get<{
+        Params: RouteParams;
         Querystring: RouteArrivalsQuery;
     }>("/api/routes/:routeId/arrivals", async (request, reply) => {
         try {
@@ -1122,6 +1160,69 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
                 routeId,
                 count: items.length,
                 vehicles: items,
+            };
+        } catch (error) {
+            sendUpstreamError(error, reply);
+        }
+    });
+
+    app.post<{
+        Body: { routeIds: string[] };
+    }>("/api/vehicles/viewport", async (request, reply) => {
+        try {
+            const routeIds = request.body?.routeIds;
+
+            if (!Array.isArray(routeIds) || routeIds.length === 0) {
+                reply.code(400).send({ error: "routeIds array is required" });
+                return;
+            }
+
+            const validIds = routeIds
+                .filter((id): id is string => typeof id === "string" && VALID_ID.test(id))
+                .slice(0, 20);
+
+            const failedRoutes: string[] = [];
+            const allVehicles: (NormalizedVehicle & { routeId: string })[] = [];
+
+            // Process in batches of 5 to limit concurrent TfL calls
+            for (let i = 0; i < validIds.length; i += 5) {
+                const batch = validIds.slice(i, i + 5);
+                const results = await Promise.allSettled(
+                    batch.map(async (routeId) => {
+                        const { value: vehicles } = await fetchWithCache({
+                            cache: vehicleBulkCache,
+                            key: `vehicles:${routeId}`,
+                            ttlMs: VEHICLE_BULK_CACHE_TTL_MS,
+                            refresh: false,
+                            load: async () => {
+                                const [arrivals, sequence] = await Promise.all([
+                                    tflClient.getRouteArrivals(routeId),
+                                    tflClient.getRouteSequence(routeId, "all", "Regular"),
+                                ]);
+                                const stopCoords = buildStopPointCoordinateIndex(sequence);
+                                return normalizeVehicles(arrivals, 50, stopCoords);
+                            },
+                        });
+                        return { routeId, vehicles };
+                    }),
+                );
+
+                for (const result of results) {
+                    if (result.status === "fulfilled") {
+                        for (const v of result.value.vehicles) {
+                            allVehicles.push({ ...v, routeId: result.value.routeId });
+                        }
+                    } else {
+                        failedRoutes.push(batch[results.indexOf(result)]);
+                    }
+                }
+            }
+
+            return {
+                routeIds: validIds,
+                totalVehicles: allVehicles.length,
+                failedRoutes,
+                vehicles: allVehicles,
             };
         } catch (error) {
             sendUpstreamError(error, reply);
@@ -1292,7 +1393,15 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
                 question,
             });
 
-            return await requestAiDecision(decisionRequest);
+            try {
+                return await requestAiDecision(decisionRequest);
+            } catch (error) {
+                if (error instanceof ExternalApiError) {
+                    return buildFallbackAiDecision(decisionRequest);
+                }
+
+                throw error;
+            }
         } catch (error) {
             sendUpstreamError(error, reply);
         }
