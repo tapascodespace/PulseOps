@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FastifyInstance, FastifyReply } from "fastify";
 import { config } from "./config";
 import { fetchWithCache, MemoryCache } from "./lib/cache";
+import { requestAiDecision } from "./lib/ai-service";
 import {
     buildCorridorSignals,
     deriveRouteCorridor,
@@ -27,6 +28,7 @@ import {
     listRecorderJobs,
     updateRecorderJobStatus,
 } from "./lib/recorders";
+import { buildRouteDecisionRequest } from "./lib/route-decision";
 import { getRoadSegment, listRoadSegments } from "./lib/road-segments";
 import { getQsiCurrentQuarterByRoute } from "./lib/qsi-current-quarter";
 import { getRoutePerformance } from "./lib/route-performance";
@@ -95,6 +97,10 @@ type RefreshQuery = {
     refresh?: string;
 };
 
+type AiDecisionQuery = RefreshQuery & {
+    question?: string;
+};
+
 type CreateRecorderBody = {
     routes?: string[];
     intervalSeconds?: number;
@@ -126,6 +132,24 @@ function parseOptionalQuery(value?: string): string | undefined {
 
     if (normalized.length > 50 || !VALID_QUERY.test(normalized)) {
         throw new Error("Invalid query");
+    }
+
+    return normalized;
+}
+
+function parseOptionalQuestion(value?: string): string | undefined {
+    if (!value) {
+        return undefined;
+    }
+
+    const normalized = value.trim();
+
+    if (!normalized) {
+        return undefined;
+    }
+
+    if (normalized.length > 500) {
+        throw new Error("Question must be 500 characters or fewer");
     }
 
     return normalized;
@@ -1251,6 +1275,24 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
                     hasCurrentQuarterQsi: qsiCurrentQuarter.length > 0,
                 },
             };
+        } catch (error) {
+            sendUpstreamError(error, reply);
+        }
+    });
+
+    app.get<{
+        Params: RouteParams;
+        Querystring: AiDecisionQuery;
+    }>("/api/ai/routes/:routeId/decision", async (request, reply) => {
+        try {
+            const routeId = assertId(request.params.routeId, "routeId");
+            const question = parseOptionalQuestion(request.query.question);
+            const decisionRequest = await buildRouteDecisionRequest({
+                routeId,
+                question,
+            });
+
+            return await requestAiDecision(decisionRequest);
         } catch (error) {
             sendUpstreamError(error, reply);
         }

@@ -1,0 +1,15 @@
+{
+  "vehicleId": "tfl-bus-55-9001",
+  "tripId": "trip-route55-east-001",
+  "routeId": "55",
+  "routeName": "Route 55",
+  "destination": "Oxford Circus",
+  "nextStopPointId": "490000235A",
+  "nextStopName": "Old Street Station",
+  "etaSeconds": 360,
+  "bearing": 92,
+  "lat": 51.5257,
+  "lon": -0.0874,
+  "positionSource": "tfl",
+  "timestamp": "2026-04-25T09:15:00Z"
+}

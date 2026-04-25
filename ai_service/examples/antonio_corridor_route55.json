@@ -1,0 +1,13 @@
+{
+  "routeId": "55",
+  "corridor": "Old Street corridor",
+  "delaySeconds": 420,
+  "incidentActive": true,
+  "incidentDescription": "Roadworks causing queue growth near Old Street",
+  "weatherCondition": "rain",
+  "incidents": [
+    {
+      "description": "Roadworks causing queue growth near Old Street"
+    }
+  ]
+}

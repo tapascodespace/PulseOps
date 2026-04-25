@@ -1,0 +1,10 @@
+{
+  "routeId": "55",
+  "sampleCount": 128,
+  "avgDelaySeconds": 360,
+  "baselineHeadwayMin": 8,
+  "baselineDwellMin": 1.4,
+  "latest": {
+    "ewtMin": 5.5
+  }
+}

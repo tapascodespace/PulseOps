@@ -1,0 +1,304 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+:root {
+  /* Palantir Blueprint Dark Theme — always dark */
+  --background: #111418;
+  --foreground: #F6F7F9;
+  --card: #252A31;
+  --card-foreground: #F6F7F9;
+  --popover: #252A31;
+  --popover-foreground: #F6F7F9;
+  --primary: #3FA6DA;
+  --primary-foreground: #111418;
+  --secondary: #2F343C;
+  --secondary-foreground: #F6F7F9;
+  --muted: #2F343C;
+  --muted-foreground: #738091;
+  --accent: #383E47;
+  --accent-foreground: #F6F7F9;
+  --destructive: #CD4246;
+  --border: #383E47;
+  --input: #383E47;
+  --ring: #3FA6DA;
+
+  /* PulseOps surfaces */
+  --surface-0: #111418;
+  --surface-1: #1C2127;
+  --surface-2: #252A31;
+  --surface-3: #2F343C;
+  --surface-4: #383E47;
+
+  /* Text hierarchy */
+  --text-primary: #F6F7F9;
+  --text-secondary: #ABB3BF;
+  --text-tertiary: #738091;
+  --text-muted: #5F6B7C;
+
+  /* Risk levels */
+  --risk-green: #32A467;
+  --risk-green-dim: #238551;
+  --risk-green-glow: rgba(50, 164, 103, 0.15);
+  --risk-green-text: #72CA9B;
+
+  --risk-amber: #EC9A3C;
+  --risk-amber-dim: #C87619;
+  --risk-amber-glow: rgba(236, 154, 60, 0.12);
+  --risk-amber-text: #FBB360;
+
+  --risk-red: #E76A6E;
+  --risk-red-dim: #CD4246;
+  --risk-red-glow: rgba(231, 106, 110, 0.12);
+  --risk-red-text: #FA999C;
+
+  /* Accent cyan (legacy) */
+  --accent-cyan: #3FA6DA;
+  --accent-cyan-bright: #68C1EE;
+  --accent-cyan-dim: #147EB3;
+  --accent-cyan-glow: rgba(63, 166, 218, 0.12);
+
+  --accent-blue: #4C90F0;
+  --accent-blue-dim: #2D72D2;
+
+  /* Warm gold accent (3D map primary) */
+  --accent-gold: #D4A574;
+  --accent-gold-bright: #E8C9A8;
+  --accent-gold-dim: #A07850;
+  --accent-gold-glow: rgba(212, 165, 116, 0.15);
+  --accent-warm: #C9956B;
+  --accent-warm-dim: #8B6440;
+
+  /* Glassmorphism tokens — inspired by CRM reference & logistics video */
+  --glass-bg: rgba(22, 27, 34, 0.72);
+  --glass-bg-strong: rgba(22, 27, 34, 0.85);
+  --glass-bg-hover: rgba(255, 255, 255, 0.04);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-hover: rgba(255, 255, 255, 0.2);
+  --glass-blur: 12px;
+  --glass-blur-strong: 20px;
+  --glass-glow: rgba(63, 166, 218, 0.1);
+  --glass-glow-accent: rgba(63, 166, 218, 0.18);
+  --glass-inner-bg: rgba(255, 255, 255, 0.04);
+  --glass-inner-border: rgba(255, 255, 255, 0.08);
+  --shell-glow: rgba(63, 166, 218, 0.25);
+  --shell-glow-outer: rgba(63, 166, 218, 0.08);
+  --shell-border: rgba(63, 166, 218, 0.35);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    background: var(--surface-0);
+    background-image:
+      radial-gradient(ellipse 80% 60% at 20% 40%, rgba(63, 166, 218, 0.04), transparent),
+      radial-gradient(ellipse 60% 50% at 80% 30%, rgba(76, 144, 240, 0.03), transparent);
+    color: var(--text-primary);
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--surface-0);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--surface-4);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Animations */
+@keyframes pulse-halo {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(63, 166, 218, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(63, 166, 218, 0); }
+}
+
+@keyframes heartbeat {
+  0%   { transform: scale(1);    opacity: 0.8; }
+  15%  { transform: scale(1.15); opacity: 0.6; }
+  30%  { transform: scale(1);    opacity: 0.8; }
+  45%  { transform: scale(1.1);  opacity: 0.5; }
+  100% { transform: scale(1);    opacity: 0.8; }
+}
+
+@keyframes led-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@keyframes border-draw {
+  from { stroke-dashoffset: var(--perimeter); }
+  to   { stroke-dashoffset: 0; }
+}
+
+@keyframes breathing-glow {
+  0%, 100% { box-shadow: 0 0 12px rgba(63, 166, 218, 0.25); }
+  50%      { box-shadow: 0 0 28px rgba(63, 166, 218, 0.5); }
+}
+
+.animate-pulse-halo { animation: pulse-halo 2s ease-in-out infinite; }
+.animate-heartbeat  { animation: heartbeat 1.2s ease-in-out infinite; }
+.animate-led-pulse  { animation: led-pulse 3s ease-in-out infinite; }
+.animate-breathing  { animation: breathing-glow 3s ease-in-out infinite; }
+
+/* Odometer */
+.odometer-digit {
+  display: inline-block;
+  overflow: hidden;
+  height: 1em;
+  line-height: 1;
+}
+.odometer-digit-inner {
+  transition: transform 400ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* Tabular nums globally on mono */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 3D Map HUD animations ── */
+@keyframes scan-line {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+@keyframes hud-fade-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(212,165,116,0.4)); }
+  50%      { filter: drop-shadow(0 0 12px rgba(212,165,116,0.7)); }
+}
+
+@keyframes warm-particle-drift {
+  0%   { transform: translateY(0) translateX(0); opacity: 0; }
+  20%  { opacity: 0.6; }
+  80%  { opacity: 0.3; }
+  100% { transform: translateY(-60px) translateX(15px); opacity: 0; }
+}
+
+.animate-scan-line  { animation: scan-line 4s linear infinite; }
+.animate-hud-fade   { animation: hud-fade-in 0.6s ease-out both; }
+.animate-glow-pulse { animation: glow-pulse 2s ease-in-out infinite; }
+.animate-warm-drift { animation: warm-particle-drift 6s ease-in-out infinite; }
+
+/* ── Glassmorphism utilities ── */
+@layer components {
+  .glass {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.3s ease,
+      box-shadow 0.3s ease,
+      background 0.3s ease;
+  }
+  .glass:hover {
+    border-color: var(--glass-border-hover);
+  }
+  .glass-strong {
+    background: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.3s ease,
+      box-shadow 0.3s ease,
+      background 0.3s ease;
+  }
+  .glass-strong:hover {
+    border-color: var(--glass-border-hover);
+  }
+
+  /* Hover-lift variant — base + hover shadow in same layer so :hover wins */
+  .glass-lift {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 24px var(--glass-glow);
+  }
+  .glass-lift:hover {
+    transform: scale(1.02);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), 0 0 24px var(--glass-glow-accent);
+  }
+  .glass-lift-sm {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 24px var(--glass-glow);
+  }
+  .glass-lift-sm:hover {
+    transform: scale(1.01);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3), 0 0 20px var(--glass-glow);
+  }
+
+  /* Inner glass — for nested items inside glass panels */
+  .glass-inner {
+    background: var(--glass-inner-bg);
+    border: 1px solid var(--glass-inner-border);
+    transition: background 0.3s ease;
+  }
+  .glass-inner:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .glass-glow {
+    box-shadow: 0 0 20px var(--glass-glow), 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+  .glass-glow-accent {
+    box-shadow: 0 0 24px var(--glass-glow-accent), 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Shell glow border for AppShell — dramatic like video reference */
+  .shell-glow {
+    box-shadow:
+      0 0 60px var(--shell-glow),
+      0 0 120px var(--shell-glow-outer),
+      inset 0 0 40px rgba(0, 0, 0, 0.2);
+    border: 2px solid var(--shell-border);
+  }
+
+  /* Active nav glow */
+  .nav-glow-active {
+    animation: nav-glow-pulse 2.5s ease-in-out infinite;
+  }
+}
+
+@keyframes nav-glow-pulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(63, 166, 218, 0.35); }
+  50%      { box-shadow: 0 0 22px rgba(63, 166, 218, 0.6); }
+}

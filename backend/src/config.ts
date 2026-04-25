@@ -36,6 +36,8 @@ export const config = {
     tflAppKey: requireEnv("TFL_APP_KEY"),
     tflAppId: optionalEnv("TFL_APP_ID"),
     tflBaseUrl: process.env.TFL_BASE_URL?.trim() || "https://api.tfl.gov.uk",
+    aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || "http://127.0.0.1:8000",
+    aiServiceTimeoutMs: integerEnv("AI_SERVICE_TIMEOUT_MS", 10_000),
     sqlitePath: process.env.SQLITE_PATH?.trim() || "./data/app.db",
     duckDbPath: process.env.DUCKDB_PATH?.trim() || "./data/pulseops.duckdb",
     tomtomApiKey: optionalEnv("TOMTOM_API_KEY"),

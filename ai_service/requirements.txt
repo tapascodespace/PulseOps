@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+logfire[fastapi]
+pydantic-ai
+httpx
+pytest
+python-dotenv
