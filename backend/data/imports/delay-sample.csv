@@ -1,0 +1,5 @@
+route_id,sampled_at,delay_seconds,direction,service_type
+55,2026-04-20T08:00:00Z,45,inbound,Regular
+55,2026-04-21T08:00:00Z,75,outbound,Regular
+25,2026-04-20T09:15:00Z,120,inbound,Regular
+25,2026-04-22T09:15:00Z,60,outbound,Regular

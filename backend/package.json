@@ -1,0 +1,38 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/server.ts",
+    "download:route-performance": "npm run build && node dist/download-route-performance.js",
+    "duckdb:query": "npm run build && node dist/query-duckdb.js",
+    "import:gtfs": "npm run build && node dist/import-gtfs.js",
+    "import:delays": "npm run build && node dist/import-delays.js",
+    "import:qsi-current-quarter": "npm run build && node dist/import-qsi-current-quarter.js",
+    "import:route-performance": "npm run build && node dist/import-route-performance.js",
+    "normalize:route-performance": "npm run build && node dist/normalize-route-performance.js",
+    "recorder:once": "npm run build && node dist/recorder-worker.js --once",
+    "recorder:worker": "npm run build && node dist/recorder-worker.js",
+    "prestart": "npm run build",
+    "start": "node dist/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@duckdb/node-api": "^1.5.2-r.1",
+    "@fastify/cors": "^11.2.0",
+    "adm-zip": "^0.5.17",
+    "dotenv": "^17.4.2",
+    "fastify": "^5.8.5",
+    "pdfjs-dist": "^5.6.205"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3"
+  }
+}
