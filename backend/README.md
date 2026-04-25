@@ -410,6 +410,13 @@ Important:
 - the GTFS source folder is intentionally local-only because of size
 - if you need to share GTFS, use an external file host or provide acquisition instructions rather than committing it to the repo
 
+To get the GTFS data:
+
+1. Open `https://data.bus-data.dft.gov.uk/timetable/download/`
+2. Scroll to `Download regional and national data sets in GTFS format`
+3. Click `London - Download timetables data in GTFS format`
+4. Either extract it into `./data/itm_london_gtfs` or import the downloaded zip directly
+
 Required GTFS files:
 
 - `routes.txt`

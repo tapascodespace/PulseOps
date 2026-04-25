@@ -67,6 +67,34 @@ Rebuild locally:
 - DuckDB database
 - SQLite runtime database
 
+## How To Get The GTFS Source
+
+Get the GTFS data from the Bus Open Data Service `All Timetables Data` page.
+
+Link:
+
+- `https://data.bus-data.dft.gov.uk/timetable/download/`
+
+What to click:
+
+1. Scroll to `Download regional and national data sets in GTFS format`
+2. Click `London - Download timetables data in GTFS format`
+
+After downloading:
+
+1. extract the archive into `data/itm_london_gtfs/`, or keep it as a zip
+2. import it with:
+
+```bash
+npm run import:gtfs -- --path=./data/itm_london_gtfs
+```
+
+Or import directly from the downloaded zip:
+
+```bash
+npm run import:gtfs -- --path=./path/to/downloaded-london-gtfs.zip
+```
+
 ## Recreate The Exact Working Route Sample
 
 To recreate the small raw route set used for validation:

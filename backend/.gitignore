@@ -1,9 +1,17 @@
 node_modules/
 .env
+.DS_Store
 dist/
 data/*
 !data/README.md
 !data/imports/
 data/imports/*
 !data/imports/*.csv
+!data/raw/
+data/raw/*
+!data/raw/current-quarter.pdf
+*.duckdb
+*.db
+*.db-shm
+*.db-wal
 *.log
