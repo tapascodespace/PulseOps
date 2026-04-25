@@ -230,6 +230,39 @@ Flow:
 3. worker polls due jobs and stores snapshots in DuckDB table `arrival_snapshots`
 4. inspect counts through recorder endpoints or direct DuckDB queries
 
+## What Data Belongs In Git
+
+Recommended to keep in the repo:
+
+- normalized CSVs in `data/imports/`
+- `data/raw/current-quarter.pdf`
+- optionally a tiny raw route sample for parser validation
+
+Recommended to keep local-only:
+
+- `data/itm_london_gtfs/` because it is about `1.5 GB`
+- `data/pulseops.duckdb`
+- `data/app.db`
+- the full `data/raw/routes/` PDF corpus
+
+Practical rule:
+
+- keep small reproducible inputs in Git
+- keep generated databases and heavy source corpora out of Git
+
+For this project, the useful small raw validation set is:
+
+- `performance-route-55.pdf`
+- `performance-route-N55.pdf`
+- `performance-route-SL1.pdf`
+- `performance-route-390.pdf`
+
+Those four files are tiny and can be recreated locally with:
+
+```bash
+npm run download:route-performance -- --routes=55,N55,SL1,390
+```
+
 ## Commands
 
 Available npm scripts:
@@ -309,6 +342,24 @@ What the normalizer does:
 - writes normalized rows to CSV
 - now preserves sparse cells as `null` instead of failing the whole route when the PDF contains values like `#N/A` or a missing cell
 
+If you only want the exact small raw validation set instead of the full route corpus:
+
+```bash
+npm run download:route-performance -- --routes=55,N55,SL1,390
+```
+
+If you want a single local zip for those four raw PDFs:
+
+```bash
+zip -j ./data/raw/route-sample-pdfs.zip \
+  ./data/raw/routes/performance-route-55.pdf \
+  ./data/raw/routes/performance-route-N55.pdf \
+  ./data/raw/routes/performance-route-SL1.pdf \
+  ./data/raw/routes/performance-route-390.pdf
+```
+
+That is small enough for handoff, but the full GTFS source and full route corpus should still be kept outside normal Git history.
+
 Relevant files:
 
 - [src/download-route-performance.ts](/Users/antonioaciob/Desktop/SanLondonTest/backend/src/download-route-performance.ts:1)
@@ -353,6 +404,11 @@ Import from an extracted folder:
 ```bash
 npm run import:gtfs -- --path=./data/itm_london_gtfs
 ```
+
+Important:
+
+- the GTFS source folder is intentionally local-only because of size
+- if you need to share GTFS, use an external file host or provide acquisition instructions rather than committing it to the repo
 
 Required GTFS files:
 
